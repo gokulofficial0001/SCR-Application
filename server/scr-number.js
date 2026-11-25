@@ -2,6 +2,7 @@ const SCR_SERIES_START = 147;
 
 function allocateSCRNumber(db) {
   let maxExisting = SCR_SERIES_START - 1;
+  const usedNumbers = new Set();
   const rows = db.prepare('SELECT data FROM scr_requests').all();
 
   for (const row of rows) {
@@ -13,6 +14,7 @@ function allocateSCRNumber(db) {
     if (!Number.isSafeInteger(number)) {
       throw new Error(`SCR number is outside the safe integer range: ${raw}`);
     }
+    usedNumbers.add(number);
     if (number > maxExisting) maxExisting = number;
   }
 
@@ -24,14 +26,20 @@ function allocateSCRNumber(db) {
     throw new Error('Stored SCR number sequence is invalid');
   }
 
-  const nextNumber = Math.max(maxExisting, lastNumber) + 1;
+  let nextNumber = SCR_SERIES_START;
+  while (usedNumbers.has(nextNumber)) {
+    if (nextNumber >= Number.MAX_SAFE_INTEGER) {
+      throw new Error('SCR number sequence is outside the safe integer range');
+    }
+    nextNumber++;
+  }
   if (!Number.isSafeInteger(nextNumber)) {
     throw new Error('SCR number sequence is outside the safe integer range');
   }
 
   db.prepare(
     'INSERT OR REPLACE INTO scr_number_sequence (id, last_number) VALUES (1, ?)'
-  ).run(nextNumber);
+  ).run(Math.max(maxExisting, lastNumber, nextNumber));
 
   return String(nextNumber);
 }

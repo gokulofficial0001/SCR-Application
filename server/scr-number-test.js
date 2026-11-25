@@ -21,13 +21,18 @@ function createMockDb(scrNumbers, initialLastNumber) {
   };
 }
 
-const db = createMockDb(['171', '171', '172', '47.1', ''], null);
-assert.equal(allocateSCRNumber(db), '173');
-assert.equal(db.getLastNumber(), 173);
-
-db.setSCRNumbers(['171', '47.1']);
+const through173 = Array.from({ length: 173 }, (_, index) => String(index + 1));
+const db = createMockDb([...through173, '173', '176', '47.1', ''], 176);
 assert.equal(allocateSCRNumber(db), '174');
-assert.equal(db.getLastNumber(), 174);
+assert.equal(db.getLastNumber(), 176);
+
+db.setSCRNumbers([...through173, '174', '176']);
+assert.equal(allocateSCRNumber(db), '175');
+assert.equal(db.getLastNumber(), 176);
+
+db.setSCRNumbers([...through173, '174', '175', '176']);
+assert.equal(allocateSCRNumber(db), '177');
+assert.equal(db.getLastNumber(), 177);
 
 assert.equal(allocateSCRNumber(createMockDb([], null)), '147');
 
