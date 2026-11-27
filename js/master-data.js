@@ -5,6 +5,10 @@
 const MasterData = {
   activeTab: 'departments',
 
+  _hasBcryptPassword(password) {
+    return typeof password === 'string' && /^\$2[aby]\$/.test(password);
+  },
+
   render() {
     const depts = Store.getAll('departments');
     const users = Store.getAll('users');
@@ -101,7 +105,7 @@ const MasterData = {
                   <td class="text-sm" style="font-family:monospace;white-space:nowrap">
                     <div style="display:flex;align-items:center;gap:6px">
                       <span class="pw-mask" style="letter-spacing:2px;color:var(--color-text-muted)">••••••••</span>
-                      <span class="pw-plain hidden" style="color:var(--color-text-primary)">${Utils.escapeHtml(u.password || '—')}</span>
+                      <span class="pw-plain hidden" style="color:var(--color-text-primary)">${Utils.escapeHtml(this._hasBcryptPassword(u.password) ? 'Password set' : (u.password || '—'))}</span>
                       <button type="button" style="background:none;border:none;cursor:pointer;padding:2px 4px;color:var(--color-text-muted);line-height:1" title="Show / hide password" onclick="MasterData.togglePw(this)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
@@ -313,7 +317,7 @@ const MasterData = {
               <label class="form-label">Password${isEdit ? '' : ' <span class="required">*</span>'}</label>
               <div class="pw-wrapper">
                 <input type="password" class="form-input" id="user-password"
-                       value="${Utils.escapeHtml(user.password || '')}"
+                       value="${Utils.escapeHtml(this._hasBcryptPassword(user.password) ? '' : (user.password || ''))}"
                        placeholder="${isEdit ? 'Leave blank to keep current password' : 'At least 4 characters'}"
                        maxlength="60" autocomplete="new-password">
                 <button type="button" class="pw-toggle" id="modal-pw-toggle"
@@ -328,7 +332,7 @@ const MasterData = {
                   </svg>
                 </button>
               </div>
-              <span class="form-hint">${isEdit ? 'Current password shown. Change it or leave as-is.' : 'Min 4 characters'}</span>
+              <span class="form-hint">${isEdit ? (this._hasBcryptPassword(user.password) ? 'Password is stored securely. Leave blank to keep it unchanged.' : 'Current password shown. Change it or leave as-is.') : 'Min 4 characters'}</span>
             </div>
             <div class="form-group">
               <label class="form-label">Email</label>
@@ -363,7 +367,7 @@ const MasterData = {
     const originals = {
       'user-name':     user.name || '',
       'user-username': user.username || '',
-      'user-password': user.password || '',
+      'user-password': this._hasBcryptPassword(user.password) ? '' : (user.password || ''),
       'user-email':    user.email || '',
       'user-role':     user.role || (roles[0] || ''),
       'user-dept':     user.department || (depts[0]?.name || '')
