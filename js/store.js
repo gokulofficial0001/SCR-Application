@@ -52,7 +52,9 @@ const Store = {
       // pre-backend localStorage data, push it up so nothing is lost.
       const serverHasData = this._meta.seeded === true;
       const localHasData = typeof localStorage !== 'undefined' && localStorage.getItem('scr_seeded') === 'true';
-      if (!serverHasData && localHasData) {
+      const isDevHost = typeof window !== 'undefined' &&
+        ['localhost', '127.0.0.1'].includes(window.location.hostname.toLowerCase());
+      if (!isDevHost && !serverHasData && localHasData) {
         await this._migrateLocalStorageToServer();
       }
     } catch (err) {

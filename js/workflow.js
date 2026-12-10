@@ -45,10 +45,9 @@ const Workflow = {
     if (!user) return false;
     // Already terminal — nothing to close.
     if (scr.status === 'Closed' || scr.status === 'Rejected') return false;
-    // Admin override: may close a ticket from ANY stage (even while On Hold),
-    // so the Close button always shows for admin on the SCR preview screen.
+    // Admins may close from any active stage, including while on hold.
     if (user.role === 'admin') return true;
-    // Everyone else: only at the QA & Closure stage, and not while on hold.
+    // Everyone else: only at QA & Closure, and not while on hold.
     if (scr.currentStage !== 6) return false;
     if (scr.status === 'On Hold') return false;
     return this.stageRules[6].advanceRoles.includes(user.role);
