@@ -3,6 +3,8 @@
    ============================================================ */
 
 const SCRManager = {
+  _createInProgress: false,
+
   // ── Current filters state ───────────────────────────────
   filters: {
     search: '',
@@ -38,6 +40,8 @@ const SCRManager = {
 
   // ── Create SCR ──────────────────────────────────────────
   async createSCR(data) {
+    if (this._createInProgress) return { success: false, duplicateSubmit: true };
+
     const user = Auth.currentUser();
 
     // Duplicate detection
@@ -47,53 +51,59 @@ const SCRManager = {
       Utils.similarity(s.description, data.description) > 0.5
     );
 
-    const saved = await Store.addSCR({
-      // Section 1
-      scrNumber: '',
-      scrDate: Utils.today(),
-      // Section 2
-      requestType: data.requestType,
-      intervention: data.intervention || data.priority || '',
-      priority: data.intervention || data.priority || '',
-      // Section 3
-      moduleName: data.moduleName || '',
-      description: data.description,
-      // Section 4
-      reasonForChange: data.reasonForChange || '',
-      // Section 5
-      attachments: data.attachments || [],
-      // Section 6
-      requestedBy: data.requestedBy || user.name,
-      receivedBy: data.receivedBy || '',
-      coordinatedBy: data.coordinatedBy || '',
-      department: data.department,
-      hodName: data.hodName || '',
-      // Section 7
-      studyDoneByPrimary: data.studyDoneByPrimary || '',
-      studyDoneBySecondary: data.studyDoneBySecondary || '',
-      assignedDeveloper: data.assignedDeveloper || '',
-      assignedDeveloper2: data.assignedDeveloper2 || '',
-      assignedOn: data.assignedOn || null,
-      studyDateFrom: data.studyDateFrom || null,
-      studyDateTo: data.studyDateTo || null,
-      scheduleDate: data.scheduleDate || null,
-      completedOn: data.completedOn || null,
-      // Section 8 — defaults to standard hospital approvers
-      approvalStatus: data.approvalStatus || '',
-      approvalReason: data.approvalReason || '',
-      projectHeadName: data.projectHeadName || 'Mr. Panneer Selvan',
-      agmItName: data.agmItName || 'Mr. S. Saravanakumar',
-      cioName: data.cioName || 'Mr. Biju Velayudhan',
-      // Section 9
-      remarkProjectHead: data.remarkProjectHead || '',
-      remarkAgmIt: data.remarkAgmIt || '',
-      remarkCio: data.remarkCio || '',
-      // System
-      assignedTeam: data.assignedTeam || '',
-      currentStage: 1,
-      status: 'Open',
-      createdBy: user.id
-    });
+    this._createInProgress = true;
+    let saved;
+    try {
+      saved = await Store.addSCR({
+        // Section 1
+        scrNumber: '',
+        scrDate: Utils.today(),
+        // Section 2
+        requestType: data.requestType,
+        intervention: data.intervention || data.priority || '',
+        priority: data.intervention || data.priority || '',
+        // Section 3
+        moduleName: data.moduleName || '',
+        description: data.description,
+        // Section 4
+        reasonForChange: data.reasonForChange || '',
+        // Section 5
+        attachments: data.attachments || [],
+        // Section 6
+        requestedBy: data.requestedBy || user.name,
+        receivedBy: data.receivedBy || '',
+        coordinatedBy: data.coordinatedBy || '',
+        department: data.department,
+        hodName: data.hodName || '',
+        // Section 7
+        studyDoneByPrimary: data.studyDoneByPrimary || '',
+        studyDoneBySecondary: data.studyDoneBySecondary || '',
+        assignedDeveloper: data.assignedDeveloper || '',
+        assignedDeveloper2: data.assignedDeveloper2 || '',
+        assignedOn: data.assignedOn || null,
+        studyDateFrom: data.studyDateFrom || null,
+        studyDateTo: data.studyDateTo || null,
+        scheduleDate: data.scheduleDate || null,
+        completedOn: data.completedOn || null,
+        // Section 8 — defaults to standard hospital approvers
+        approvalStatus: data.approvalStatus || '',
+        approvalReason: data.approvalReason || '',
+        projectHeadName: data.projectHeadName || 'Mr. Panneer Selvan',
+        agmItName: data.agmItName || 'Mr. S. Saravanakumar',
+        cioName: data.cioName || 'Mr. Biju Velayudhan',
+        // Section 9
+        remarkProjectHead: data.remarkProjectHead || '',
+        remarkAgmIt: data.remarkAgmIt || '',
+        remarkCio: data.remarkCio || '',
+        // System
+        assignedTeam: data.assignedTeam || '',
+        currentStage: 1,
+        status: 'Open',
+        createdBy: user.id
+      });
+    } finally {
+      this._createInProgress = false;
+    }
     const { scr, pending } = saved;
 
     // Create initial workflow entry
@@ -2061,12 +2071,17 @@ const SCRManager = {
         }
       }
     } else {
+      const submitButton = e.currentTarget?.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
       try {
         result = await this.createSCR(data);
+        if (result.duplicateSubmit) return;
       } catch (error) {
         console.error('SCR submission failed:', error);
         Utils.toast('error', 'Submission Failed', error.message || 'The server could not save the SCR.');
         return;
+      } finally {
+        if (submitButton) submitButton.disabled = false;
       }
       if (result.success) {
         let msg = result.pending
