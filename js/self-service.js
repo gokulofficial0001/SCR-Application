@@ -418,6 +418,7 @@ const SelfService = {
 
   async handleQuickSubmit(e) {
     e.preventDefault();
+    const submitButton = e.currentTarget?.querySelector('button[type="submit"]');
     const getVal = (id) => (document.getElementById(id)?.value || '').trim();
 
     // Requesters can't attach files — IT will add any internal docs during review
@@ -457,12 +458,16 @@ const SelfService = {
     }
 
     let result;
+    if (submitButton) submitButton.disabled = true;
     try {
       result = await SCRManager.createSCR(data);
+      if (result.duplicateSubmit) return;
     } catch (error) {
       console.error('SCR submission failed:', error);
       Utils.toast('error', 'Submission Failed', error.message || 'The server could not save the SCR.');
       return;
+    } finally {
+      if (submitButton) submitButton.disabled = false;
     }
     if (result.success) {
       const isMinimal = document.body.dataset.mode === 'minimal';
