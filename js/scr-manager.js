@@ -3,6 +3,8 @@
    ============================================================ */
 
 const SCRManager = {
+  _createInProgress: false,
+
   // ── Current filters state ───────────────────────────────
   filters: {
     search: '',
@@ -37,9 +39,10 @@ const SCRManager = {
   },
 
   // ── Create SCR ──────────────────────────────────────────
-  createSCR(data) {
+  async createSCR(data) {
+    if (this._createInProgress) return { success: false, duplicateSubmit: true };
+
     const user = Auth.currentUser();
-    const scrNumber = Utils.generateSCRNumber();
 
     // Duplicate detection
     const existing = Store.getAll('scr_requests');
@@ -48,53 +51,60 @@ const SCRManager = {
       Utils.similarity(s.description, data.description) > 0.5
     );
 
-    const scr = Store.add('scr_requests', {
-      // Section 1
-      scrNumber,
-      scrDate: Utils.today(),
-      // Section 2
-      requestType: data.requestType,
-      intervention: data.intervention || data.priority || '',
-      priority: data.intervention || data.priority || '',
-      // Section 3
-      moduleName: data.moduleName || '',
-      description: data.description,
-      // Section 4
-      reasonForChange: data.reasonForChange || '',
-      // Section 5
-      attachments: data.attachments || [],
-      // Section 6
-      requestedBy: data.requestedBy || user.name,
-      receivedBy: data.receivedBy || '',
-      coordinatedBy: data.coordinatedBy || '',
-      department: data.department,
-      hodName: data.hodName || '',
-      // Section 7
-      studyDoneByPrimary: data.studyDoneByPrimary || '',
-      studyDoneBySecondary: data.studyDoneBySecondary || '',
-      assignedDeveloper: data.assignedDeveloper || '',
-      assignedDeveloper2: data.assignedDeveloper2 || '',
-      assignedOn: data.assignedOn || null,
-      studyDateFrom: data.studyDateFrom || null,
-      studyDateTo: data.studyDateTo || null,
-      scheduleDate: data.scheduleDate || null,
-      completedOn: data.completedOn || null,
-      // Section 8 — defaults to standard hospital approvers
-      approvalStatus: data.approvalStatus || '',
-      approvalReason: data.approvalReason || '',
-      projectHeadName: data.projectHeadName || 'Mr. Panneer Selvan',
-      agmItName: data.agmItName || 'Mr. S. Saravanakumar',
-      cioName: data.cioName || 'Mr. Biju Velayudhan',
-      // Section 9
-      remarkProjectHead: data.remarkProjectHead || '',
-      remarkAgmIt: data.remarkAgmIt || '',
-      remarkCio: data.remarkCio || '',
-      // System
-      assignedTeam: data.assignedTeam || '',
-      currentStage: 1,
-      status: 'Open',
-      createdBy: user.id
-    });
+    this._createInProgress = true;
+    let saved;
+    try {
+      saved = await Store.addSCR({
+        // Section 1
+        scrNumber: '',
+        scrDate: Utils.today(),
+        // Section 2
+        requestType: data.requestType,
+        intervention: data.intervention || data.priority || '',
+        priority: data.intervention || data.priority || '',
+        // Section 3
+        moduleName: data.moduleName || '',
+        description: data.description,
+        // Section 4
+        reasonForChange: data.reasonForChange || '',
+        // Section 5
+        attachments: data.attachments || [],
+        // Section 6
+        requestedBy: data.requestedBy || user.name,
+        receivedBy: data.receivedBy || '',
+        coordinatedBy: data.coordinatedBy || '',
+        department: data.department,
+        hodName: data.hodName || '',
+        // Section 7
+        studyDoneByPrimary: data.studyDoneByPrimary || '',
+        studyDoneBySecondary: data.studyDoneBySecondary || '',
+        assignedDeveloper: data.assignedDeveloper || '',
+        assignedDeveloper2: data.assignedDeveloper2 || '',
+        assignedOn: data.assignedOn || null,
+        studyDateFrom: data.studyDateFrom || null,
+        studyDateTo: data.studyDateTo || null,
+        scheduleDate: data.scheduleDate || null,
+        completedOn: data.completedOn || null,
+        // Section 8 — defaults to standard hospital approvers
+        approvalStatus: data.approvalStatus || '',
+        approvalReason: data.approvalReason || '',
+        projectHeadName: data.projectHeadName || 'Mr. Panneer Selvan',
+        agmItName: data.agmItName || 'Mr. S. Saravanakumar',
+        cioName: data.cioName || 'Mr. Biju Velayudhan',
+        // Section 9
+        remarkProjectHead: data.remarkProjectHead || '',
+        remarkAgmIt: data.remarkAgmIt || '',
+        remarkCio: data.remarkCio || '',
+        // System
+        assignedTeam: data.assignedTeam || '',
+        currentStage: 1,
+        status: 'Open',
+        createdBy: user.id
+      });
+    } finally {
+      this._createInProgress = false;
+    }
+    const { scr, pending } = saved;
 
     // Create initial workflow entry
     Store.add('workflow_stages', {
@@ -108,12 +118,12 @@ const SCRManager = {
     });
 
     // Audit
-    Audit.log('SCR', scr.id, 'Created', null, null, scrNumber);
+    Audit.log('SCR', scr.id, 'Created', null, null, scr.scrNumber);
 
     // Notifications
     Notifications.notifySCRCreated(scr);
 
-    return { success: true, scr, duplicates: dupes };
+    return { success: true, scr, duplicates: dupes, pending };
   },
 
   // ── Update SCR ──────────────────────────────────────────
@@ -1929,7 +1939,7 @@ const SCRManager = {
   },
 
   // ── Form submit ─────────────────────────────────────────
-  handleSubmit(e, editId) {
+  async handleSubmit(e, editId) {
     e.preventDefault();
 
     // getVal handles both plain inputs/selects AND the "Other → free text"
@@ -2061,21 +2071,36 @@ const SCRManager = {
         }
       }
     } else {
-      result = this.createSCR(data);
+      const submitButton = e.currentTarget?.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
+      try {
+        result = await this.createSCR(data);
+        if (result.duplicateSubmit) return;
+      } catch (error) {
+        console.error('SCR submission failed:', error);
+        Utils.toast('error', 'Submission Failed', error.message || 'The server could not save the SCR.');
+        return;
+      } finally {
+        if (submitButton) submitButton.disabled = false;
+      }
       if (result.success) {
-        let msg = `${result.scr.scrNumber} created successfully`;
+        let msg = result.pending
+          ? `Request queued offline. ${result.scr.scrNumber} is provisional and may change after sync.`
+          : `${result.scr.scrNumber} created successfully`;
         if (result.duplicates.length > 0) msg += ` (${result.duplicates.length} possible duplicates found)`;
 
         if (useSuccessModal && typeof SelfService !== 'undefined' && SelfService.showSuccessModal) {
           sessionStorage.removeItem('scr-new-tab-flow');
           SelfService.showSuccessModal({
-            icon: '🎉',
-            title: 'Your Request Has Been Submitted',
-            message: `${result.scr.scrNumber} is now in our queue. Our IT team will review it and you'll be notified at each stage — from review to delivery.${result.duplicates.length > 0 ? ` (Note: ${result.duplicates.length} similar requests already exist.)` : ''}`,
+            icon: result.pending ? '⏳' : '🎉',
+            title: result.pending ? 'Your Request Is Queued' : 'Your Request Has Been Submitted',
+            message: result.pending
+              ? `Saved locally. ${result.scr.scrNumber} is provisional; the server will assign the permanent number after sync.`
+              : `${result.scr.scrNumber} is now in our queue. Our IT team will review it and you'll be notified at each stage — from review to delivery.${result.duplicates.length > 0 ? ` (Note: ${result.duplicates.length} similar requests already exist.)` : ''}`,
             buttonLabel: 'Back to Home →'
           });
         } else {
-          Utils.toast('success', 'SCR Created', msg);
+          Utils.toast(result.pending ? 'warning' : 'success', result.pending ? 'Request Queued' : 'SCR Created', msg);
           Router.navigateAfterSave('scr-detail', { id: result.scr.id });
         }
       }
